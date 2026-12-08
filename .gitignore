@@ -1,0 +1,9 @@
+venv/
+__pycache__/
+*.pyc
+outputs/*.xlsx
+outputs/*.db
+*.db
+.streamlit/secrets.toml
+.DS_Store
+data/*.xlsx
