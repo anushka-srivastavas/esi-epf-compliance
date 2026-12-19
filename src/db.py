@@ -25,20 +25,31 @@ def run_sql(query, db_path=DB_PATH):
         conn.close()
     return result
 
-def get_full_snapshot(db_path=DB_PATH):
-    """Returns every table's full contents as markdown text — the safety
-    net that always gets handed to the AI alongside any SQL attempt."""
+def get_full_snapshot(db_path=DB_PATH, tables=None, max_rows=60, max_chars=6000):
+    """Returns table contents as markdown text, trimmed to stay inside the
+    model's token-per-minute limit. Pass tables= to only load the tables
+    relevant to the question instead of all six."""
+    NL = chr(10)
     conn = sqlite3.connect(db_path)
-    tables = ["validation", "epf_output", "epf_summary", "esi_output", "esi_summary", "due_dates"]
+    all_tables = ["validation", "epf_output", "epf_summary", "esi_output", "esi_summary", "due_dates"]
+    use_tables = tables if tables else all_tables
     chunks = []
-    for t in tables:
+    for t in use_tables:
         try:
-            df = pd.read_sql_query(f"SELECT * FROM {t}", conn)
-            chunks.append(f"### Table: {t}\n{df.to_markdown(index=False)}\n")
+            df = pd.read_sql_query("SELECT * FROM " + t, conn)
+            for col in list(df.columns):
+                if "ecr text" in col.lower() or "ecr_text" in col.lower():
+                    df = df.drop(columns=[col])
+            if len(df) > max_rows:
+                df = df.head(max_rows)
+            chunks.append("### Table: " + t + NL + df.to_markdown(index=False) + NL)
         except Exception as e:
-            chunks.append(f"### Table: {t}\n(could not load: {e})\n")
+            chunks.append("### Table: " + t + NL + "(could not load: " + str(e) + ")" + NL)
     conn.close()
-    return "\n".join(chunks)
+    text = NL.join(chunks)
+    if len(text) > max_chars:
+        text = text[:max_chars] + NL + "... (truncated to fit token limit)"
+    return text
 
 def get_schema(db_path=DB_PATH):
     conn = sqlite3.connect(db_path)

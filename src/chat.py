@@ -47,6 +47,21 @@ def _generate_sql(question, schema):
     except Exception:
         return None
 
+
+TABLE_KEYWORDS = {
+    "validation": ["review", "hold", "variance", "uan", "ip number", "ip no", "duplicate", "flag", "status", "validation"],
+    "epf_output": ["epf wages", "eps", "edli", "ecr", "epf contri"],
+    "epf_summary": ["epf total", "epf payable", "epf challan", "a/c 01", "a/c 10"],
+    "esi_output": ["esi", "ip number", "contribution"],
+    "esi_summary": ["esi total", "esi payable", "esi challan"],
+    "due_dates": ["due", "late", "pending", "interest", "payment", "paid"],
+}
+
+def _relevant_tables(question):
+    q = question.lower()
+    hit = [t for t, kws in TABLE_KEYWORDS.items() if any(k in q for k in kws)]
+    return hit or None
+
 def ask(question):
     client = _client()
     if client is None:
@@ -73,7 +88,7 @@ def ask(question):
     # did not give a usable answer - this is the safety net, not the default.
     snapshot_section = ""
     if not sql_ok:
-        snapshot_section = "\nFULL TABLE SNAPSHOT (ground truth, use this instead):\n" + get_full_snapshot() + "\n"
+        snapshot_section = "\nFULL TABLE SNAPSHOT (ground truth, use this instead):\n" + get_full_snapshot(tables=_relevant_tables(question)) + "\n"
 
     answer_prompt = (
         "You are answering a question about an ESI & EPF payroll compliance project. "
@@ -86,6 +101,8 @@ def ask(question):
         "QUESTION: " + question + "\n\nANSWER:"
     )
 
+    if len(answer_prompt) > 20000:
+        answer_prompt = answer_prompt[:20000] + "\n... (context truncated to fit token limit)"
     try:
         resp = client.chat.completions.create(
             model=MODEL,
